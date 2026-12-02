@@ -4,6 +4,40 @@
 import { useEffect } from 'react'
 import { useNotificationStore } from '@/stores/notificationStore'
 
+// Une seule boucle de mise à jour pour toute la page, même si plusieurs composants
+// (cloche ordinateur + cloche mobile, centre de notifications) utilisent ce hook.
+let subscribers = 0
+let timer: ReturnType<typeof setInterval> | null = null
+let lastFetch = 0
+const EVERY_MS = 180_000
+
+function poll(force = false) {
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+  if (!force && Date.now() - lastFetch < 30_000) return
+  lastFetch = Date.now()
+  useNotificationStore.getState().fetchNotifications()
+}
+
+function onVisible() {
+  if (document.visibilityState === 'visible' && Date.now() - lastFetch > EVERY_MS) poll(true)
+}
+
+function start() {
+  subscribers += 1
+  if (subscribers > 1) return
+  poll()
+  timer = setInterval(() => poll(true), EVERY_MS)
+  document.addEventListener('visibilitychange', onVisible)
+}
+
+function stop() {
+  subscribers = Math.max(0, subscribers - 1)
+  if (subscribers > 0) return
+  if (timer) clearInterval(timer)
+  timer = null
+  document.removeEventListener('visibilitychange', onVisible)
+}
+
 export function useNotifications() {
   const notifications = useNotificationStore(state => state.notifications)
   const unreadCount = useNotificationStore(state => state.unreadCount)
@@ -14,11 +48,9 @@ export function useNotifications() {
   const deleteNotification = useNotificationStore(state => state.deleteNotification)
 
   useEffect(() => {
-    fetchNotifications()
-    // ✅ Notifications toutes les 3 minutes (180000 ms) au lieu de 30 secondes
-    const interval = setInterval(() => fetchNotifications(), 180000)
-    return () => clearInterval(interval)
-  }, [fetchNotifications])
+    start()
+    return stop
+  }, [])
 
   return {
     notifications,

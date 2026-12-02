@@ -44,7 +44,7 @@ interface Student {
   email: string
   phone: string
   branch: string
-  level: number
+  level: 1 | 2 | 3
   baptized: boolean
   service_id: string
   service_name?: string
@@ -65,7 +65,7 @@ const sections = [
 ]
 
 export default function SuperAdminDashboard() {
-  const { user, loading, logout } = useAuth()
+  const { user, loading, logout, refreshUser } = useAuth()
   const router = useRouter()
   const [activeSectionId, setActiveSectionId] = useState('overview')
   const [showProfile, setShowProfile] = useState(false)
@@ -317,7 +317,7 @@ export default function SuperAdminDashboard() {
   if (!user) return null
 
   if (showProfile) {
-    return <ProfileSection user={user} onClose={() => setShowProfile(false)} />
+    return <ProfileSection user={user} onClose={() => { setShowProfile(false); refreshUser() }} />
   }
 
   const activeSection = sections.find(s => s.id === activeSectionId)
@@ -423,7 +423,9 @@ export default function SuperAdminDashboard() {
     }
     
     if (ActiveComponent) {
-      return <ActiveComponent />
+      // Les sections qui ont besoin de props (codegen, students...) sont rendues plus haut
+      const Section = ActiveComponent as import('react').ComponentType
+      return <Section />
     }
     
     return (

@@ -27,14 +27,18 @@ export default function StudentCardPage() {
         try {
             const res = await cardService.getMyCard()
             setData(res)
-            const url = getVerifyUrl(res.card.verifyToken)
-            const qr = await QRCode.toDataURL(url, {
-                errorCorrectionLevel: 'M',
-                margin: 1,
-                width: 600,
-                color: { dark: '#000000', light: '#ffffff' },
-            })
-            setQrDataUrl(qr)
+            if (res.card.verifyToken) {
+                const url = getVerifyUrl(res.card.verifyToken)
+                const qr = await QRCode.toDataURL(url, {
+                    errorCorrectionLevel: 'M',
+                    margin: 1,
+                    width: 600,
+                    color: { dark: '#000000', light: '#ffffff' },
+                })
+                setQrDataUrl(qr)
+            } else {
+                setQrDataUrl(null)
+            }
         } catch (error: any) {
             const status = error?.response?.status
             if (status === 503) {
@@ -67,7 +71,7 @@ export default function StudentCardPage() {
     }, [user, loading, router, fetchCard])
 
     const handleDownload = async () => {
-        if (!data || !qrDataUrl) return
+        if (!data || !qrDataUrl || !data.card.verifyToken) return
         setDownloading(true)
         try {
             await downloadStudentCardPdf(data, getVerifyUrl(data.card.verifyToken), qrDataUrl)
@@ -81,7 +85,7 @@ export default function StudentCardPage() {
     }
 
     const handleCopy = async () => {
-        if (!data) return
+        if (!data?.card.verifyToken) return
         try {
             await navigator.clipboard.writeText(getVerifyUrl(data.card.verifyToken))
             toast.success('Lien de vérification copié')
@@ -99,6 +103,7 @@ export default function StudentCardPage() {
     }
 
     const revoked = data?.card.status === 'revoked'
+    const suspended = data?.card.status === 'suspended'
 
     return (
         <div className="min-h-screen relative" style={{ fontFamily: "'Crimson Text', Georgia, serif" }}>
@@ -139,13 +144,19 @@ export default function StudentCardPage() {
                                 Cette carte a été révoquée. Elle n&apos;est plus valide. Rapprochez-vous de l&apos;administration.
                             </div>
                         )}
+                        {suspended && (
+                            <div className="mb-4 bg-amber-500/15 border border-amber-400/30 rounded-xl p-4 text-amber-100 text-sm">
+                                Cette carte est suspendue : elle ne peut pas servir à pointer ni être présentée comme valide.
+                                {data.card.suspendedReason ? ` Motif : ${data.card.suspendedReason}.` : ''} Rapprochez-vous de l&apos;administration.
+                            </div>
+                        )}
 
                         <StudentIdCard card={data.card} student={data.student} qrDataUrl={qrDataUrl} />
 
                         <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
                             <button
                                 onClick={handleDownload}
-                                disabled={downloading || revoked || !qrDataUrl}
+                                disabled={downloading || revoked || suspended || !qrDataUrl}
                                 className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium text-[#0b1a5c] disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90 transition-opacity"
                                 style={{ background: '#e0b84a' }}
                             >
@@ -154,6 +165,7 @@ export default function StudentCardPage() {
                             </button>
                             <button
                                 onClick={handleCopy}
+                                disabled={!data.card.verifyToken}
                                 className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium text-white bg-white/10 hover:bg-white/20 transition-colors"
                             >
                                 <ClipboardDocumentIcon className="w-5 h-5" />

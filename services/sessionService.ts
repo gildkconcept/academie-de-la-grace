@@ -6,8 +6,9 @@ export const sessionService = {
     return response.data;
   },
 
-  async verifyCode(code: string, lat?: number, lng?: number) {
-    const response = await axiosInstance.post('/sessions/verify', { code, lat, lng });
+  // La position (GPS) est obligatoire : le serveur vérifie la distance au lieu du cours
+  async verifyCode(code: string, lat?: number, lng?: number, accuracy?: number) {
+    const response = await axiosInstance.post('/sessions/verify', { code, lat, lng, accuracy });
     return response.data;
   },
 

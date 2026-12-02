@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { toast } from 'sonner'
 import { XMarkIcon, UserPlusIcon } from '@heroicons/react/24/outline'
 import { serviceService } from '@/services/serviceService'
+import { authHeaders, clearLegacyToken } from '@/lib/authToken'
 
 interface CreateNoPhoneStudentProps {
   isOpen: boolean
@@ -51,7 +52,6 @@ export const CreateNoPhoneStudent = ({ isOpen, onClose, onSuccess }: CreateNoPho
 
     setLoading(true)
     try {
-      const token = localStorage.getItem('token')
       
       // ✅ Pour un étudiant sans téléphone, on force phone = null et hasPhone = false
       const payload = {
@@ -72,7 +72,7 @@ export const CreateNoPhoneStudent = ({ isOpen, onClose, onSuccess }: CreateNoPho
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          ...authHeaders()
         },
         credentials: 'include',
         body: JSON.stringify(payload)

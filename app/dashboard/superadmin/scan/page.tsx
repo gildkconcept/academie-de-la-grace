@@ -27,6 +27,10 @@ const METHOD_LABEL: Record<string, string> = {
     card: 'carte',
     manual: 'manuel',
     auto_mark: 'auto',
+    CODE: 'code',
+    QR_SCAN: 'carte (QR)',
+    MANUEL: 'manuel',
+    AUTO: 'auto',
 }
 
 const TONE: Record<string, { box: string; icon: string; title: string }> = {
@@ -34,7 +38,10 @@ const TONE: Record<string, { box: string; icon: string; title: string }> = {
     upgraded: { box: 'bg-green-500/15 border-green-400/40', icon: '✅', title: 'Présence enregistrée' },
     already_present: { box: 'bg-amber-500/15 border-amber-400/40', icon: '🟠', title: 'Déjà pointé' },
     not_eligible: { box: 'bg-amber-500/15 border-amber-400/40', icon: '⚠️', title: 'Niveau différent' },
-    revoked: { box: 'bg-red-500/15 border-red-400/40', icon: '⛔', title: 'Carte désactivée' },
+    revoked: { box: 'bg-red-500/15 border-red-400/40', icon: '⛔', title: 'Carte révoquée' },
+    suspended: { box: 'bg-red-500/15 border-red-400/40', icon: '⏸️', title: 'Carte suspendue' },
+    inactive: { box: 'bg-red-500/15 border-red-400/40', icon: '🚫', title: 'Étudiant inactif' },
+    student_not_found: { box: 'bg-red-500/15 border-red-400/40', icon: '❓', title: 'Étudiant introuvable' },
     invalid_card: { box: 'bg-red-500/15 border-red-400/40', icon: '❌', title: 'Carte invalide' },
     session_closed: { box: 'bg-red-500/15 border-red-400/40', icon: '⚠️', title: 'Séance non disponible' },
     session_not_found: { box: 'bg-red-500/15 border-red-400/40', icon: '⚠️', title: 'Séance non disponible' },
@@ -327,9 +334,9 @@ export default function CardScanPage() {
                         <div className="grid grid-cols-4 gap-2 mt-3 text-center">
                             {[
                                 { label: 'Présents', value: totalPresent, color: 'text-green-300' },
-                                { label: 'Par code', value: counts.byMethod.code || 0, color: 'text-blue-300' },
-                                { label: 'Par carte', value: counts.byMethod.card || 0, color: 'text-yellow-300' },
-                                { label: 'Manuel', value: counts.byMethod.manual || 0, color: 'text-purple-300' },
+                                { label: 'Par code', value: counts.byMethod.CODE || counts.byMethod.code || 0, color: 'text-blue-300' },
+                                { label: 'Par carte', value: counts.byMethod.QR_SCAN || counts.byMethod.card || 0, color: 'text-yellow-300' },
+                                { label: 'Manuel', value: counts.byMethod.MANUEL || counts.byMethod.manual || 0, color: 'text-purple-300' },
                             ].map((c) => (
                                 <div key={c.label} className="bg-white/[0.05] rounded-lg py-2">
                                     <div className={`text-lg font-bold ${c.color}`}>{c.value}</div>
@@ -469,7 +476,7 @@ export default function CardScanPage() {
                                         <div className="text-right flex-shrink-0">
                                             <p className="text-white/70 text-xs">{formatTime(it.scannedAt)}</p>
                                             <p className="text-white/40 text-[10px]">
-                                                {it.method ? METHOD_LABEL[it.method] || it.method : ''}{it.status === 'late' ? ' · retard' : ''}
+                                                {it.method ? METHOD_LABEL[it.method] || it.method : ''}{it.status === 'late' ? ' · retard' : ''}{it.recordedBy ? ` · par ${it.recordedBy}` : ''}
                                             </p>
                                         </div>
                                     </li>

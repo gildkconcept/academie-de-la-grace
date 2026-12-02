@@ -1,4 +1,5 @@
 import axiosInstance from '@/lib/axios';
+import { clearLegacyToken } from '@/lib/authToken';
 
 export interface LoginInput {
     username: string;
@@ -23,7 +24,8 @@ export const authService = {
         try {
             const response = await axiosInstance.post('/auth/login', data);
             if (response.data.success) {
-                localStorage.setItem('token', response.data.token);
+                // la session est dans le cookie httpOnly posé par le serveur
+                clearLegacyToken();
             }
             return response.data;
         } catch (error: any) {
@@ -59,7 +61,12 @@ export const authService = {
     },
 
     async logout() {
-        localStorage.removeItem('token');
+        try {
+            await axiosInstance.post('/auth/logout');
+        } catch {
+            // on efface quand même la session locale
+        }
+        clearLegacyToken();
         return { success: true };
     },
 

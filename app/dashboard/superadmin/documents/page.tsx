@@ -132,7 +132,7 @@ const DocumentForm = ({ isOpen, onClose, document, onSuccess }: any) => {
         reader.readAsDataURL(file)
 
         try {
-            const result = await documentService.uploadFile(file, 'covers')
+            const result = await documentService.uploadCover(file)
             setFormData(prev => ({
                 ...prev,
                 coverImageUrl: result.url

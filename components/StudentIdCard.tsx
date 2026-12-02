@@ -77,6 +77,7 @@ export function StudentIdCard({ card, student, qrDataUrl }: StudentIdCardProps) 
   }, [student.profileImageUrl])
 
   const revoked = card.status === 'revoked'
+  const suspended = card.status === 'suspended'
   const showPhoto = !!student.profileImageUrl && !photoFailed
   const rowTop = (i: number) => 76.5 + i * 37.5
   const valueTop = (i: number) => rowTop(i) + 11
@@ -93,7 +94,7 @@ export function StudentIdCard({ card, student, qrDataUrl }: StudentIdCardProps) 
           borderRadius: 15,
           background:
             'radial-gradient(circle at 88% 8%, rgba(224,184,74,0.20), transparent 42%), linear-gradient(135deg, #12308f 0%, #0b1a5c 55%, #060f45 100%)',
-          filter: revoked ? 'grayscale(0.85)' : undefined,
+          filter: revoked || suspended ? 'grayscale(0.85)' : undefined,
         }}
       >
         {/* En-tête */}
@@ -157,17 +158,20 @@ export function StudentIdCard({ card, student, qrDataUrl }: StudentIdCardProps) 
         <Value left={150} top={valueTop(1)} width={255}>{student.serviceName || '-'}</Value>
 
         <Label left={150} top={rowTop(2)}>Branche</Label>
-        <Value left={150} top={valueTop(2)} width={135}>{student.branch || '-'}</Value>
+        <Value left={150} top={valueTop(2)} width={75}>{student.branch || '-'}</Value>
+
+        <Label left={230} top={rowTop(2)}>Année</Label>
+        <Value left={230} top={valueTop(2)} width={65} size={12}>{card.academicYear || '-'}</Value>
 
         <Label left={150} top={rowTop(3)}>Niveau</Label>
         <Value left={150} top={valueTop(3)} width={75}>{student.level ? `Niveau ${student.level}` : '-'}</Value>
 
         <Label left={230} top={rowTop(3)}>Statut</Label>
-        <Value left={230} top={valueTop(3)} width={65} size={13} color={revoked ? '#ff8282' : '#78dc96'}>
-          {revoked ? 'Révoquée' : 'Active'}
+        <Value left={230} top={valueTop(3)} width={65} size={13} color={revoked ? '#ff8282' : suspended ? '#fbbf24' : '#78dc96'}>
+          {revoked ? 'Révoquée' : suspended ? 'Suspendue' : 'Active'}
         </Value>
 
-        <Label left={150} top={rowTop(4)}>N° étudiant</Label>
+        <Label left={150} top={rowTop(4)}>Matricule</Label>
         <Value left={150} top={valueTop(4)} width={135} color={GOLD}>{card.cardNumber}</Value>
 
         {/* QR code */}
@@ -183,14 +187,14 @@ export function StudentIdCard({ card, student, qrDataUrl }: StudentIdCardProps) 
           Scanner pour vérifier
         </div>
 
-        {/* Bandeau carte révoquée */}
-        {revoked && (
+        {/* Bandeau carte révoquée ou suspendue */}
+        {(revoked || suspended) && (
           <div className="absolute inset-0 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.35)' }}>
             <div
               className="font-bold text-white"
-              style={{ transform: 'rotate(-12deg)', background: '#dc2626', padding: '8px 36px', fontSize: 34, letterSpacing: '0.12em', fontFamily: 'Arial, Helvetica, sans-serif' }}
+              style={{ transform: 'rotate(-12deg)', background: revoked ? '#dc2626' : '#d97706', padding: '8px 36px', fontSize: 34, letterSpacing: '0.12em', fontFamily: 'Arial, Helvetica, sans-serif' }}
             >
-              RÉVOQUÉE
+              {revoked ? 'RÉVOQUÉE' : 'SUSPENDUE'}
             </div>
           </div>
         )}

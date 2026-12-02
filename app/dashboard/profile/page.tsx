@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { UserCircleIcon, KeyIcon } from '@heroicons/react/24/outline'
+import { authHeaders, clearLegacyToken } from '@/lib/authToken'
 
 export default function ProfilePage() {
   const { user, loading, logout } = useAuth()
@@ -27,7 +28,7 @@ export default function ProfilePage() {
     setLoadingUpdate(true)
     try {
       const res = await fetch('/api/profile/update', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify(profileData)
+        method: 'PUT', headers: { 'Content-Type': 'application/json', ...authHeaders() }, credentials: 'include', body: JSON.stringify(profileData)
       })
       const data = await res.json()
       if (res.ok) { toast.success('Profil mis à jour avec succès'); setTimeout(() => window.location.reload(), 1500) }
@@ -43,7 +44,7 @@ export default function ProfilePage() {
     setLoadingUpdate(true)
     try {
       const res = await fetch('/api/profile/change-password', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, credentials: 'include',
         body: JSON.stringify({ currentPassword: passwordData.currentPassword, newPassword: passwordData.newPassword })
       })
       const data = await res.json()

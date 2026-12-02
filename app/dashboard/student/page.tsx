@@ -31,6 +31,8 @@ import {
   FolderIcon
 } from '@heroicons/react/24/outline'
 import Link from 'next/link'
+import { getCurrentPosition } from '@/lib/geolocation'
+import { PushToggle } from '@/components/v3/PushToggle'
 
 export default function StudentDashboard() {
   const { user, loading, logout, refreshUser } = useAuth()
@@ -44,6 +46,7 @@ export default function StudentDashboard() {
   const [showCodeInput, setShowCodeInput] = useState(false)
   const [code, setCode] = useState('')
   const [verifying, setVerifying] = useState(false)
+  const [locating, setLocating] = useState(false)
   const [loadingData, setLoadingData] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [userLevel, setUserLevel] = useState<number>(1)
@@ -164,7 +167,19 @@ export default function StudentDashboard() {
     if (code.length !== 6) { toast.error('Le code doit faire 6 chiffres'); return }
     setVerifying(true)
     try {
-      const data = await sessionService.verifyCode(code)
+      // 1. Position du téléphone (obligatoire)
+      let position
+      try {
+        setLocating(true)
+        position = await getCurrentPosition()
+      } catch (e: any) {
+        toast.error(e?.message || 'Activez la localisation pour pointer votre présence.')
+        return
+      } finally {
+        setLocating(false)
+      }
+      // 2. Vérification du code et de la distance par le serveur
+      const data = await sessionService.verifyCode(code, position.lat, position.lng, position.accuracy)
       if (data.success) { 
         toast.success('✅ Présence enregistrée !'); 
         setShowCodeInput(false); 
@@ -355,6 +370,18 @@ export default function StudentDashboard() {
                   <span>📚 Documents</span>
                 </Link>
                 
+                {[
+                  { href: '/dashboard/student/dossier', label: '📁 Mon dossier' },
+                  { href: '/dashboard/student/card', label: '🪪 Ma carte' },
+                  { href: '/dashboard/student/courses', label: '📖 Cours dispensés' },
+                  { href: '/dashboard/student/certificates', label: '🎓 Mes attestations' },
+                  { href: '/dashboard/student/assistant', label: '🤖 Assistant' },
+                ].map((l) => (
+                  <Link key={l.href} href={l.href} onClick={() => setMobileMenuOpen(false)} className="w-full flex items-center gap-3 px-3 py-2 text-sm text-white/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors">
+                    <span>{l.label}</span>
+                  </Link>
+                ))}
+
                 <button 
                   onClick={() => { setShowChat(true); setMobileMenuOpen(false) }} 
                   className="w-full flex items-center gap-3 px-3 py-2 text-sm text-white/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
@@ -407,6 +434,27 @@ export default function StudentDashboard() {
         ) : (
           <div className="max-w-7xl mx-auto py-2 sm:py-4 md:py-6 px-2 sm:px-4 lg:px-8">
             <DailyVerseCard />
+
+            {/* Mon espace : raccourcis de la version 3.0 */}
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 sm:gap-3 mb-3 sm:mb-4">
+              {[
+                { href: '/dashboard/student/dossier', icon: '📁', label: 'Mon dossier' },
+                { href: '/dashboard/student/card', icon: '🪪', label: 'Ma carte' },
+                { href: '/dashboard/student/courses', icon: '📖', label: 'Cours' },
+                { href: '/dashboard/student/documents', icon: '📚', label: 'Documents' },
+                { href: '/dashboard/student/certificates', icon: '🎓', label: 'Attestations' },
+                { href: '/dashboard/student/assistant', icon: '🤖', label: 'Assistant' },
+              ].map((l) => (
+                <Link key={l.href} href={l.href} className="bg-white/[0.06] backdrop-blur-2xl border border-white/[0.1] rounded-lg sm:rounded-xl p-2 sm:p-3 text-center hover:bg-white/[0.1] transition-colors">
+                  <div className="text-lg sm:text-2xl">{l.icon}</div>
+                  <div className="text-white/80 text-[10px] sm:text-xs mt-0.5">{l.label}</div>
+                </Link>
+              ))}
+            </div>
+
+            <div className="mb-3 sm:mb-4">
+              <PushToggle />
+            </div>
             
             <div className="grid grid-cols-3 gap-1.5 sm:gap-3 md:gap-4 mb-3 sm:mb-4 md:mb-6">
               {[
@@ -491,7 +539,7 @@ export default function StudentDashboard() {
                   disabled={verifying || code.length !== 6}
                   className="flex-1 bg-white text-[#1a3a8f] py-2 sm:py-2.5 md:py-3 rounded-lg font-bold text-xs sm:text-sm md:text-base hover:shadow-lg transition-all disabled:opacity-50 active:scale-95"
                 >
-                  {verifying ? 'Vérif...' : 'Valider'}
+                  {locating ? 'Localisation…' : verifying ? 'Vérif...' : 'Valider'}
                 </button>
                 <button 
                   onClick={() => { setShowCodeInput(false); setCode(''); }}
@@ -500,7 +548,7 @@ export default function StudentDashboard() {
                   Annuler
                 </button>
               </div>
-              <p className="text-white/40 text-[9px] sm:text-[10px] md:text-xs text-center mt-2 sm:mt-3 md:mt-4">⏰ Code expire après 15 min</p>
+              <p className="text-white/40 text-[9px] sm:text-[10px] md:text-xs text-center mt-2 sm:mt-3 md:mt-4">⏰ Code valable 15 min · 📍 votre position est demandée pour vérifier que vous êtes sur place</p>
             </div>
           </div>
         )}

@@ -27,6 +27,9 @@ export type ScanOutcome =
   | 'not_eligible'
   | 'invalid_card'
   | 'revoked'
+  | 'suspended'
+  | 'inactive'
+  | 'student_not_found'
   | 'session_closed'
   | 'session_not_found'
   | 'technical'
@@ -40,6 +43,7 @@ export interface ScanStudent {
   serviceName: string | null
   level: number | null
   cardNumber: string
+  matricule?: string
 }
 
 export interface ScanResult {
@@ -50,6 +54,7 @@ export interface ScanResult {
   card?: { cardNumber: string }
   previous?: { status: string; method: string | null; at: string | null }
   scannedAt?: string
+  method?: string
   reason?: string
 }
 
@@ -62,6 +67,7 @@ export interface AttendanceItem {
   level: number | null
   status: string
   method: string | null
+  recordedBy?: string | null
   scannedAt: string
 }
 

@@ -4,7 +4,7 @@ export interface RankingFilters {
   level?: string;
   serviceId?: string;
   branch?: string;
-  period?: 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+  period?: 'all' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
 }
 
 export interface RankingStudent {

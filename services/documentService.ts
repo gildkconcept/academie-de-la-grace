@@ -105,6 +105,16 @@ export const documentService = {
         return response.data;
     },
 
+    // Upload d'une image de couverture (superadmin) : JPEG, PNG ou WebP, 5 Mo max
+    async uploadCover(file: File) {
+        const formData = new FormData();
+        formData.append('file', file);
+        const response = await axiosInstance.post('/documents/upload-cover', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+        });
+        return response.data;
+    },
+
     // Récupérer les statistiques (superadmin)
     async getStats() {
         const response = await axiosInstance.get('/documents/stats');

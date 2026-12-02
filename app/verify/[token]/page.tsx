@@ -1,6 +1,6 @@
 // app/verify/[token]/page.tsx
 // Page PUBLIQUE de vérification d'une carte étudiant (ouverte en scannant le QR code).
-// Aucune connexion requise. N'affiche que : statut, numéro de carte, nom et photo.
+// Aucune connexion requise. N'affiche que : statut, matricule, nom, photo, service, niveau et année.
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
@@ -17,6 +17,9 @@ function formatDate(iso?: string | null): string {
 const VIEW: Record<string, { icon: string; title: string; text: string; color: string; bg: string }> = {
   valid: { icon: '✅', title: 'Carte valide', text: "Cette carte est authentique et en cours de validité.", color: '#86efac', bg: 'rgba(34,197,94,0.12)' },
   revoked: { icon: '⛔', title: 'Carte révoquée', text: "Cette carte n'est plus valide. Ne l'acceptez pas comme justificatif.", color: '#fca5a5', bg: 'rgba(239,68,68,0.14)' },
+  replaced: { icon: '⛔', title: 'Carte révoquée', text: "Ce QR code appartient à une ancienne carte, remplacée (perte ou vol). Ne l'acceptez pas.", color: '#fca5a5', bg: 'rgba(239,68,68,0.14)' },
+  suspended: { icon: '⏸️', title: 'Carte suspendue', text: "Cette carte est temporairement suspendue par l'administration. Elle n'est pas valide pour le moment.", color: '#fcd34d', bg: 'rgba(245,158,11,0.14)' },
+  inactive: { icon: '⚠️', title: 'Étudiant inactif', text: "Cette carte appartient à un étudiant qui n'est plus inscrit à l'Académie.", color: '#fdba74', bg: 'rgba(249,115,22,0.14)' },
   invalid: { icon: '⚠️', title: 'Carte invalide', text: "Cette carte n'est plus associée à un étudiant actif.", color: '#fdba74', bg: 'rgba(249,115,22,0.14)' },
   unknown: { icon: '❓', title: 'Carte inconnue', text: "Aucune carte ne correspond à ce QR code. Il peut s'agir d'une contrefaçon.", color: '#fcd34d', bg: 'rgba(245,158,11,0.14)' },
   unavailable: { icon: '🔧', title: 'Vérification indisponible', text: 'Le service de vérification est momentanément indisponible. Réessayez dans un instant.', color: '#cbd5e1', bg: 'rgba(148,163,184,0.14)' },
@@ -50,7 +53,8 @@ export default function VerifyCardPage() {
 
   // Une carte n'est présentée comme valide que si le serveur le confirme explicitement
   const isValid = result?.valid === true && result.status === 'valid'
-  const view = VIEW[isValid ? 'valid' : result?.status && VIEW[result.status] && result.status !== 'valid' ? result.status : 'error']
+  const statusKey = result?.status === 'revoked' && result.replaced ? 'replaced' : result?.status
+  const view = VIEW[isValid ? 'valid' : statusKey && VIEW[statusKey] && statusKey !== 'valid' ? statusKey : 'error']
 
   return (
     <div
@@ -99,8 +103,13 @@ export default function VerifyCardPage() {
                     )}
                   </div>
                   <p className="text-white text-xl mt-4 font-medium">{result.student.fullName}</p>
-                  {result.cardNumber && <p className="text-sm mt-1" style={{ color: '#e0b84a' }}>N° {result.cardNumber}</p>}
-                  {result.issuedAt && <p className="text-white/50 text-xs mt-1">Carte émise le {formatDate(result.issuedAt)}</p>}
+                  {result.cardNumber && <p className="text-sm mt-1" style={{ color: '#e0b84a' }}>Matricule {result.student.matricule || result.cardNumber}</p>}
+                  <div className="mt-3 grid grid-cols-3 gap-2 w-full text-xs">
+                    <div className="bg-white/[0.05] rounded-lg p-2"><p className="text-white/40">Service</p><p className="text-white/90 mt-0.5">{result.student.serviceName || '—'}</p></div>
+                    <div className="bg-white/[0.05] rounded-lg p-2"><p className="text-white/40">Niveau</p><p className="text-white/90 mt-0.5">{result.student.level ?? '—'}</p></div>
+                    <div className="bg-white/[0.05] rounded-lg p-2"><p className="text-white/40">Année</p><p className="text-white/90 mt-0.5">{result.student.academicYear || '—'}</p></div>
+                  </div>
+                  {result.issuedAt && <p className="text-white/50 text-xs mt-3">Carte émise le {formatDate(result.issuedAt)} · vérifiée le {formatDate(new Date().toISOString())}</p>}
                   <p className="text-white/40 text-xs mt-5">
                     Comparez le nom et le visage avec la personne qui présente la carte.
                   </p>

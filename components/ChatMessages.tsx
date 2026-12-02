@@ -78,6 +78,7 @@ export const ChatMessages = ({
   const [messages, setMessages] = useState<Message[]>([])
   const [newMessage, setNewMessage] = useState('')
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [sending, setSending] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
@@ -121,8 +122,12 @@ export const ChatMessages = ({
     try {
       const response = await axiosInstance.get(`/chat/messages?groupId=${groupId}&limit=50`)
       setMessages(response.data.messages || [])
+      setLoadError(false)
     } catch (error) {
+      // On garde les messages déjà affichés ; sans message, on affiche l'erreur
+      // au lieu de « Aucun message », qui laissait croire que le groupe était vide.
       console.error('Erreur:', error)
+      setLoadError(true)
     } finally {
       setLoading(false)
     }
@@ -236,6 +241,11 @@ export const ChatMessages = ({
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
               {loading ? (
                 <div className="flex justify-center py-8"><div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin" /></div>
+              ) : messages.length === 0 && loadError ? (
+                <div className="text-center py-8">
+                  <p className="text-white/60 text-sm mb-3">Impossible de charger les messages. Vérifiez votre connexion.</p>
+                  <button onClick={() => { setLoading(true); fetchMessages() }} className="px-3 py-1.5 bg-white/10 text-white rounded-lg text-xs hover:bg-white/20">Réessayer</button>
+                </div>
               ) : messages.length === 0 ? (
                 <p className="text-center text-white/40 text-sm py-8">Aucun message. Soyez le premier à écrire !</p>
               ) : (

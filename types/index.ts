@@ -23,7 +23,7 @@ export interface Student {
   phone?: string
   username: string
   email?: string
-  created_at: Date
+  created_at: string
   deleted_at?: string | null
   maison_grace?: string
   profile_image_url?: string 

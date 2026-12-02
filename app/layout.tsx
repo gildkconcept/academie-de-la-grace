@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from 'sonner'
+import { PwaSetup } from '@/components/v3/PwaSetup'
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -16,6 +17,13 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Académie de la Grâce",
   description: "Application de gestion des présences et suivi académique",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "Académie", statusBarStyle: "black-translucent" },
+  icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0b1a5c",
 };
 
 export default function RootLayout({
@@ -30,6 +38,7 @@ export default function RootLayout({
       >
         {children}
         <Toaster richColors position="top-center" />
+        <PwaSetup />
       </body>
     </html>
   );

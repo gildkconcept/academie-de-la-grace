@@ -1,108 +1,125 @@
 // hooks/useLiveStatus.ts
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 import axiosInstance from '@/lib/axios'
 
-// 🔧 FIX : navigator.sendBeacon a besoin d'une URL ABSOLUE vers le backend.
-// Une URL relative comme '/api/live/heartbeat' part vers ton frontend
-// Vercel (qui n'a pas cette route) et échoue silencieusement, jamais
-// vers ton VPS. On reproduit EXACTEMENT la même construction d'URL que
-// lib/axios.ts (baseURL = `${API_URL}/api`), fallback IP:port inclus,
-// pour être certain que sendBeacon tape sur la même route que le reste
-// de l'app.
+// sendBeacon a besoin d'une URL absolue vers le backend (même construction que lib/axios.ts)
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://85.31.238.112:3001'
 const API_BASE_URL = `${API_URL}/api`
+const EVERY_MS = 120_000
+
+// ---------------------------------------------------------------------------
+// Un seul « heartbeat » par onglet, partagé par tous les composants LiveStatus
+// (avant : un par composant, donc deux requêtes toutes les 2 min par étudiant).
+// ---------------------------------------------------------------------------
+type LiveState = { isOnline: boolean; connectedSince: Date | null }
+let state: LiveState = { isOnline: true, connectedSince: null }
+const listeners = new Set<() => void>()
+let subscribers = 0
+let timer: ReturnType<typeof setInterval> | null = null
+let currentPage = 'Dashboard'
+let lastBeat = 0
+
+function setState(patch: Partial<LiveState>) {
+  state = { ...state, ...patch }
+  listeners.forEach((l) => l())
+}
+
+function pageName(pathname: string | null) {
+  if (pathname?.includes('/quiz')) return 'Quiz'
+  if (pathname?.includes('/chat')) return 'Chat'
+  if (pathname?.includes('/profile')) return 'Profil'
+  if (pathname?.includes('/superadmin')) return 'Admin'
+  if (pathname?.includes('/manager')) return 'Manager'
+  return 'Dashboard'
+}
+
+async function beat() {
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+  lastBeat = Date.now()
+  try {
+    const response = await axiosInstance.post('/live/heartbeat', { currentPage })
+    const since = response.data?.data?.connected_at
+    setState({ isOnline: true, ...(since && !state.connectedSince ? { connectedSince: new Date(since) } : {}) })
+  } catch (error: any) {
+    // 429 = heartbeat en trop refusé par le serveur : pas une vraie déconnexion
+    if (error?.response?.status === 429) return
+    setState({ isOnline: false })
+  }
+}
+
+function onVisible() {
+  if (document.visibilityState === 'visible' && Date.now() - lastBeat > EVERY_MS) beat()
+}
+
+function onUnload() {
+  try {
+    navigator.sendBeacon(`${API_BASE_URL}/live/heartbeat`, new Blob([JSON.stringify({ isOnline: false })], { type: 'application/json' }))
+  } catch {
+    // rien : l'utilisateur sera marqué hors ligne par le nettoyage automatique
+  }
+}
+
+function start() {
+  subscribers += 1
+  if (subscribers > 1) return
+  beat()
+  timer = setInterval(beat, EVERY_MS)
+  document.addEventListener('visibilitychange', onVisible)
+  window.addEventListener('beforeunload', onUnload)
+}
+
+function stop() {
+  subscribers = Math.max(0, subscribers - 1)
+  if (subscribers > 0) return
+  if (timer) clearInterval(timer)
+  timer = null
+  document.removeEventListener('visibilitychange', onVisible)
+  window.removeEventListener('beforeunload', onUnload)
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+const serverState: LiveState = { isOnline: true, connectedSince: null }
 
 export function useLiveStatus() {
   const [currentTime, setCurrentTime] = useState(new Date())
-  const [isOnline, setIsOnline] = useState(true)
-  const [connectedSince, setConnectedSince] = useState<Date | null>(null)
   const pathname = usePathname()
+  const live = useSyncExternalStore(subscribe, () => state, () => serverState)
 
-  // Mettre à jour l'heure chaque minute
   useEffect(() => {
-    const interval = setInterval(() => {
-      setCurrentTime(new Date())
-    }, 60000)
-    return () => clearInterval(interval)
+    currentPage = pageName(pathname)
+  }, [pathname])
+
+  useEffect(() => {
+    start()
+    const interval = setInterval(() => setCurrentTime(new Date()), 60000)
+    return () => {
+      clearInterval(interval)
+      stop()
+    }
   }, [])
 
-  // Heartbeat toutes les 2 minutes (120 secondes)
-  const sendHeartbeat = useCallback(async () => {
-    try {
-      let currentPage = 'Dashboard'
-      if (pathname?.includes('/quiz')) currentPage = 'Quiz'
-      else if (pathname?.includes('/chat')) currentPage = 'Chat'
-      else if (pathname?.includes('/profile')) currentPage = 'Profil'
-      else if (pathname?.includes('/superadmin')) currentPage = 'Admin'
-      else if (pathname?.includes('/manager')) currentPage = 'Manager'
-
-      const response = await axiosInstance.post('/live/heartbeat', { currentPage })
-
-      if (response.data?.data?.connected_at && !connectedSince) {
-        setConnectedSince(new Date(response.data.data.connected_at))
-      }
-      setIsOnline(true)
-    } catch (error: any) {
-      // 🔧 FIX : si le backend renvoie 429 (rate limit heartbeat), ce n'est
-      // pas une vraie erreur de connexion — on ne casse pas le statut "en ligne"
-      // pour un heartbeat en trop qui a été throttled côté serveur.
-      if (error?.response?.status === 429) {
-        console.warn('Heartbeat throttled (429), ignoré côté UI')
-        return
-      }
-      console.error('Heartbeat error:', error)
-      setIsOnline(false)
-    }
-  }, [pathname, connectedSince])
-
-  useEffect(() => {
-    sendHeartbeat()
-    const interval = setInterval(sendHeartbeat, 120000)
-    return () => clearInterval(interval)
-  }, [sendHeartbeat])
-
-  // Gérer la fermeture de l'onglet
-  useEffect(() => {
-    const handleBeforeUnload = () => {
-      if (!API_BASE_URL) return
-      // 🔧 FIX : URL absolue vers le backend, plus vers le frontend Next.js
-      navigator.sendBeacon(
-        `${API_BASE_URL}/live/heartbeat`,
-        new Blob([JSON.stringify({ isOnline: false })], { type: 'application/json' })
-      )
-    }
-    window.addEventListener('beforeunload', handleBeforeUnload)
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
-  }, [])
-
-  const formatTime = (date: Date, withSeconds = false) => {
-    return date.toLocaleTimeString('fr-FR', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: withSeconds ? '2-digit' : undefined
-    })
-  }
+  const formatTime = (date: Date, withSeconds = false) =>
+    date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: withSeconds ? '2-digit' : undefined })
 
   const getConnectedDuration = () => {
-    if (!connectedSince) return null
-    const diff = Date.now() - connectedSince.getTime()
-    const hours = Math.floor(diff / (1000 * 60 * 60))
-    const minutes = Math.floor((diff % (3600000)) / 60000)
-
-    if (hours > 0) {
-      return `${hours}h ${minutes}min`
-    }
-    return `${minutes}min`
+    if (!live.connectedSince) return null
+    const diff = Date.now() - live.connectedSince.getTime()
+    const hours = Math.floor(diff / 3600000)
+    const minutes = Math.floor((diff % 3600000) / 60000)
+    return hours > 0 ? `${hours}h ${minutes}min` : `${minutes}min`
   }
 
   return {
     currentTime: formatTime(currentTime),
     currentTimeWithSeconds: formatTime(currentTime, true),
-    isOnline,
-    connectedSince,
+    isOnline: live.isOnline,
+    connectedSince: live.connectedSince,
     connectedDuration: getConnectedDuration()
   }
 }

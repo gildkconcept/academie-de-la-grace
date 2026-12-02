@@ -21,7 +21,16 @@ import {
   ChevronRightIcon,
   Bars3Icon,
   PhoneIcon,
-  FolderIcon  // ✅ AJOUTÉ POUR DOCUMENTS
+  FolderIcon,  // ✅ AJOUTÉ POUR DOCUMENTS
+  IdentificationIcon,
+  CameraIcon,
+  ExclamationTriangleIcon,
+  BookmarkSquareIcon,
+  DocumentCheckIcon,
+  ServerStackIcon,
+  CpuChipIcon,
+  Cog6ToothIcon,
+  FolderOpenIcon,
 } from '@heroicons/react/24/outline'
 import { SparklesIcon } from '@heroicons/react/24/solid'
 
@@ -50,6 +59,20 @@ const quickAccessItems = [
   { id: 'rankings', label: 'Classement', icon: TrophyIcon, color: 'text-yellow-400', route: '/dashboard/superadmin/rankings' },
   { id: 'manual-notes', label: 'Notes manuelles', icon: PencilIcon, color: 'text-purple-400', route: '/dashboard/superadmin/manual-notes' },
   { id: 'promotions', label: 'Promotions', icon: AcademicCapIcon, color: 'text-emerald-400', route: '/dashboard/superadmin/promotions' },
+]
+
+// Version 3.0 : suivi des étudiants, pédagogie, rapports et outils techniques
+const v3Items = [
+  { id: 'dossiers', label: 'Dossiers étudiants', icon: FolderOpenIcon, color: 'text-sky-300', route: '/dashboard/superadmin/dossiers' },
+  { id: 'cards', label: 'Cartes étudiantes', icon: IdentificationIcon, color: 'text-amber-300', route: '/dashboard/superadmin/cards' },
+  { id: 'scan', label: 'Scanner (présence)', icon: CameraIcon, color: 'text-amber-300', route: '/dashboard/superadmin/scan' },
+  { id: 'alerts', label: 'Alertes décrochage', icon: ExclamationTriangleIcon, color: 'text-red-300', route: '/dashboard/superadmin/alerts' },
+  { id: 'courses', label: 'Cours dispensés', icon: BookmarkSquareIcon, color: 'text-emerald-300', route: '/dashboard/superadmin/courses' },
+  { id: 'reports-v3', label: 'Rapports PDF / Excel', icon: DocumentChartBarIcon, color: 'text-blue-300', route: '/dashboard/superadmin/reports' },
+  { id: 'certificates', label: 'Attestations', icon: DocumentCheckIcon, color: 'text-yellow-300', route: '/dashboard/superadmin/certificates' },
+  { id: 'assistant', label: 'Assistant IA', icon: CpuChipIcon, color: 'text-purple-300', route: '/dashboard/superadmin/assistant' },
+  { id: 'monitoring', label: 'Surveillance', icon: ServerStackIcon, color: 'text-cyan-300', route: '/dashboard/superadmin/monitoring' },
+  { id: 'settings', label: 'Réglages', icon: Cog6ToothIcon, color: 'text-white/70', route: '/dashboard/superadmin/settings' },
 ]
 
 const actionItems = [
@@ -137,6 +160,18 @@ export const Sidebar = ({ onNavigate, activeSection, onLogout, userName, userRol
               ) : (
                 <div className="w-4 h-4" />
               )}
+              <span>{item.label}</span>
+            </div>
+          ))}
+
+          <div className="nav-label" style={{ marginTop: '10px' }}>Suivi et pilotage</div>
+          {v3Items.map((item) => (
+            <div
+              key={item.id}
+              className={`nav-item ${item.color}`}
+              onClick={() => handleQuickAccess(item.route)}
+            >
+              <item.icon className="w-4 h-4" />
               <span>{item.label}</span>
             </div>
           ))}

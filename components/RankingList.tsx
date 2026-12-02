@@ -397,11 +397,11 @@ export const RankingList = ({ userRole, serviceId }: { userRole: string; service
                   <p className="text-white font-medium text-xs sm:text-sm mt-2 truncate">{student.student.full_name}</p>
                   <p className="text-white/60 text-[10px] sm:text-xs">Niveau {student.student.level}</p>
                   <p className="text-white font-bold text-sm sm:text-base mt-1">{Math.round(student.final_score)}%</p>
-                  {useFairRanking && (student.missed_quizzes > 0 || student.missed_sessions > 0) && (
+                  {useFairRanking && ((student.missed_quizzes ?? 0) > 0 || (student.missed_sessions ?? 0) > 0) && (
                     <p className="text-white/40 text-[8px] mt-1">
-                      {student.missed_quizzes > 0 && `⚠️ ${student.missed_quizzes} quiz`}
-                      {student.missed_quizzes > 0 && student.missed_sessions > 0 && ' • '}
-                      {student.missed_sessions > 0 && `📱 ${student.missed_sessions} code`}
+                      {(student.missed_quizzes ?? 0) > 0 && `⚠️ ${student.missed_quizzes} quiz`}
+                      {(student.missed_quizzes ?? 0) > 0 && (student.missed_sessions ?? 0) > 0 && ' • '}
+                      {(student.missed_sessions ?? 0) > 0 && `📱 ${student.missed_sessions} code`}
                     </p>
                   )}
                 </div>
@@ -425,11 +425,11 @@ export const RankingList = ({ userRole, serviceId }: { userRole: string; service
             )}
             <p className="text-white font-semibold text-base mt-2">{top3[0].student.full_name}</p>
             <p className="text-white/80 text-sm">{Math.round(top3[0].final_score)}%</p>
-            {useFairRanking && (top3[0]?.missed_quizzes > 0 || top3[0]?.missed_sessions > 0) && (
+            {useFairRanking && ((top3[0]?.missed_quizzes ?? 0) > 0 || (top3[0]?.missed_sessions ?? 0) > 0) && (
               <p className="text-white/50 text-[10px] mt-1">
-                {top3[0].missed_quizzes > 0 && `⚠️ ${top3[0].missed_quizzes} quiz`}
-                {top3[0].missed_quizzes > 0 && top3[0].missed_sessions > 0 && ' • '}
-                {top3[0].missed_sessions > 0 && `📱 ${top3[0].missed_sessions} code`}
+                {(top3[0].missed_quizzes ?? 0) > 0 && `⚠️ ${top3[0].missed_quizzes} quiz`}
+                {(top3[0].missed_quizzes ?? 0) > 0 && (top3[0].missed_sessions ?? 0) > 0 && ' • '}
+                {(top3[0].missed_sessions ?? 0) > 0 && `📱 ${top3[0].missed_sessions} code`}
               </p>
             )}
           </div>
@@ -559,12 +559,12 @@ export const RankingList = ({ userRole, serviceId }: { userRole: string; service
               <div className="flex-1">
                 <p className="text-white font-medium text-sm">{ranking.student.full_name}</p>
                 <p className="text-white/40 text-xs">Niv.{ranking.student.level} • {ranking.student.service_name || '-'}</p>
-                {useFairRanking && (ranking.missed_quizzes > 0 || ranking.missed_sessions > 0) && (
+                {useFairRanking && ((ranking.missed_quizzes ?? 0) > 0 || (ranking.missed_sessions ?? 0) > 0) && (
                   <div className="flex gap-2 mt-1">
-                    {ranking.missed_quizzes > 0 && (
+                    {(ranking.missed_quizzes ?? 0) > 0 && (
                       <span className="text-orange-300 text-[10px]">⚠️ {ranking.missed_quizzes} quiz</span>
                     )}
-                    {ranking.missed_sessions > 0 && (
+                    {(ranking.missed_sessions ?? 0) > 0 && (
                       <span className="text-red-300 text-[10px]">📱 {ranking.missed_sessions} code</span>
                     )}
                   </div>

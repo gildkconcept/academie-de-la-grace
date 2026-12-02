@@ -27,8 +27,9 @@ export interface CardPdfData {
   branch: string | null
   level: number | null
   cardNumber: string
-  status: 'active' | 'revoked'
+  status: 'active' | 'suspended' | 'revoked'
   issuedAt: string
+  academicYear?: string | null
   verifyUrl: string
   qrDataUrl: string
   photoDataUrl: string | null // déjà recadrée au format de la photo, ou null
@@ -198,9 +199,9 @@ export function drawStudentCard(doc: jsPDF, x0: number, y0: number, d: CardPdfDa
   }
   row(0, 'NOM ET PRÉNOMS', d.fullName || '-', 50.5, WHITE, 9)
   row(1, 'SERVICE', d.serviceName || '-', 50.5)
-  row(2, 'BRANCHE', d.branch || '-', 27)
+  row(2, 'BRANCHE', d.branch || '-', 14)
   row(3, 'NIVEAU', d.level ? `Niveau ${d.level}` : '-', 14)
-  row(4, 'N° ÉTUDIANT', d.cardNumber, 27, GOLD, 8.5)
+  row(4, 'MATRICULE', d.cardNumber, 27, GOLD, 8.5)
 
   // Statut (à droite du niveau)
   const stX = x0 + 46
@@ -212,7 +213,18 @@ export function drawStudentCard(doc: jsPDF, x0: number, y0: number, d: CardPdfDa
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(7)
   ink(doc, d.status === 'active' ? GREEN : RED)
-  doc.text(d.status === 'active' ? 'Active' : 'Révoquée', stX, stY + 3.6)
+  doc.text(d.status === 'active' ? 'Active' : d.status === 'suspended' ? 'Suspendue' : 'Révoquée', stX, stY + 3.6)
+
+  // Année académique (à droite de la branche)
+  const yrY = y0 + 15.3 + 2 * 7.5
+  ink(doc, MUTED)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(4.3)
+  doc.text('ANNÉE', stX, yrY)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(6.5)
+  ink(doc, WHITE)
+  doc.text(d.academicYear || '-', stX, yrY + 3.6)
 
   // QR code
   fill(doc, WHITE)
@@ -310,6 +322,7 @@ export async function downloadStudentCardPdf(myCard: MyCard, verifyUrl: string, 
     cardNumber: myCard.card.cardNumber,
     status: myCard.card.status,
     issuedAt: myCard.card.issuedAt,
+    academicYear: myCard.card.academicYear || null,
     verifyUrl,
     qrDataUrl,
     photoDataUrl,

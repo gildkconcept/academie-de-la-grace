@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { toast } from 'sonner'
 import { UserCircleIcon, KeyIcon, ArrowLeftIcon, EyeIcon, EyeSlashIcon, CameraIcon, TrashIcon } from '@heroicons/react/24/outline'
 import { useAuth } from '@/hooks/useAuth'
+import { authHeaders, clearLegacyToken } from '@/lib/authToken'
+import { resizeImageForUpload } from '@/lib/imageResize'
 // Ajoute cet import en haut avec les autres
 
 
@@ -59,37 +61,43 @@ useEffect(() => {
     return 'Étudiant'
   }
 
-  // Upload photo - Version corrigée avec bouton direct
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
-    if (!allowedTypes.includes(file.type)) { toast.error('Format non autorisé'); return }
-    if (file.size > 5 * 1024 * 1024) { toast.error('Image trop volumineuse (max 5 MB)'); return }
+  // Envoi de la photo : réduite d'abord dans le navigateur (JPEG ~150 ko), ce qui accepte
+  // les grosses photos de téléphone et les formats que le navigateur sait lire (HEIC sur iPhone).
+  const uploadPhoto = async (original: File) => {
+    if (!original.type.startsWith('image/')) { toast.error('Choisissez une image (JPG, PNG, WebP…)'); return }
     setUploadingPhoto(true)
     try {
+      let file = original
+      try {
+        file = await resizeImageForUpload(original)
+      } catch {
+        // image que le navigateur ne sait pas lire : on tente l'envoi tel quel
+      }
+      if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.type)) {
+        toast.error('Format non pris en charge : choisissez une photo JPG ou PNG')
+        return
+      }
+      if (file.size > 5 * 1024 * 1024) { toast.error('Image trop volumineuse (max 5 Mo)'); return }
       const formData = new FormData()
       formData.append('file', file)
-      const token = localStorage.getItem('token')
-      const res = await fetch('/api/profile/upload-photo', { 
-        method: 'POST', 
-        headers: {
-          'Authorization': `Bearer ${token}`
-        },
-        credentials: 'include', 
-        body: formData 
+      const res = await fetch('/api/profile/upload-photo', {
+        method: 'POST',
+        headers: { ...authHeaders() },
+        credentials: 'include',
+        body: formData,
       })
-      const data = await res.json()
-      if (res.ok) {
-        setProfileData({ ...profileData, profileImageUrl: data.url })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && data.url) {
+        setProfileData((prev) => ({ ...prev, profileImageUrl: data.url }))
         toast.success('Photo mise à jour !')
-      } else { 
-        toast.error(data.error || 'Erreur upload') 
+      } else {
+        toast.error(data.error || "Erreur lors de l'envoi de la photo")
       }
-    } catch (error) { 
-      toast.error('Erreur réseau') 
-    } finally { 
-      setUploadingPhoto(false) 
+    } catch (error) {
+      console.error('Erreur upload:', error)
+      toast.error('Erreur réseau, réessayez')
+    } finally {
+      setUploadingPhoto(false)
     }
   }
 
@@ -98,11 +106,10 @@ useEffect(() => {
     if (!confirm('Supprimer votre photo de profil ?')) return
     setUploadingPhoto(true)
     try {
-      const token = localStorage.getItem('token')
       const res = await fetch('/api/profile/delete-photo', { 
         method: 'DELETE', 
         headers: {
-          'Authorization': `Bearer ${token}`
+          ...authHeaders()
         },
         credentials: 'include' 
       })
@@ -125,7 +132,6 @@ useEffect(() => {
     }
     setLoadingUpdate(true)
     try {
-      const token = localStorage.getItem('token')
       const body: any = { 
         name: profileData.name, 
         username: profileData.username, 
@@ -141,7 +147,7 @@ useEffect(() => {
         method: 'PUT',
         headers: { 
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          ...authHeaders()
         },
         credentials: 'include',
         body: JSON.stringify(body)
@@ -178,12 +184,11 @@ useEffect(() => {
     }
     setLoadingUpdate(true)
     try {
-      const token = localStorage.getItem('token')
       const res = await fetch('/api/profile/change-password', {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          ...authHeaders()
         },
         credentials: 'include',
         body: JSON.stringify({ 
@@ -197,7 +202,7 @@ useEffect(() => {
         setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' })
         toast.info('Vous allez être redirigé vers la page de connexion')
         setTimeout(() => {
-          localStorage.removeItem('token')
+          clearLegacyToken()
           window.location.href = '/login'
         }, 2000)
       } else { 
@@ -258,56 +263,12 @@ useEffect(() => {
                 <button
                   type="button"
                   onClick={() => {
-                    console.log('🖱️ Bouton upload cliqué');
                     const input = document.createElement('input');
                     input.type = 'file';
-                    input.accept = 'image/jpeg,image/jpg,image/png,image/webp';
-                    input.onchange = async (e) => {
+                    input.accept = 'image/*';
+                    input.onchange = (e) => {
                       const file = (e.target as HTMLInputElement).files?.[0];
-                      console.log('📸 Fichier sélectionné:', file?.name);
-                      if (!file) return;
-                      
-                      // Validation
-                      const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-                      if (!allowedTypes.includes(file.type)) { 
-                        toast.error('Format non autorisé'); 
-                        return; 
-                      }
-                      if (file.size > 5 * 1024 * 1024) { 
-                        toast.error('Image trop volumineuse (max 5 MB)'); 
-                        return; 
-                      }
-                      
-                      setUploadingPhoto(true);
-                      try {
-                        const formData = new FormData();
-                        formData.append('file', file);
-                        const token = localStorage.getItem('token');
-                        console.log('🔑 Token présent:', !!token);
-                        
-                        const res = await fetch('/api/profile/upload-photo', { 
-                          method: 'POST', 
-                          headers: {
-                            'Authorization': `Bearer ${token}`
-                          },
-                          body: formData 
-                        });
-                        
-                        const data = await res.json();
-                        console.log('📸 Réponse serveur:', data);
-                        
-                        if (res.ok) {
-                          setProfileData({ ...profileData, profileImageUrl: data.url });
-                          toast.success('Photo mise à jour !');
-                        } else { 
-                          toast.error(data.error || 'Erreur upload'); 
-                        }
-                      } catch (error) { 
-                        console.error('Erreur upload:', error);
-                        toast.error('Erreur réseau'); 
-                      } finally { 
-                        setUploadingPhoto(false); 
-                      }
+                      if (file) uploadPhoto(file);
                     };
                     input.click();
                   }}

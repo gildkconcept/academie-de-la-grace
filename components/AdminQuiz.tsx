@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { Quiz, QuizResult } from '@/types'
 import { quizService } from '@/services/quizService'
+import { authHeaders, clearLegacyToken } from '@/lib/authToken'
 
 export const AdminQuiz = () => {
   const [quizzes, setQuizzes] = useState<Quiz[]>([])
@@ -55,12 +56,11 @@ export const AdminQuiz = () => {
     const invalid = newQuiz.questions.some(q => !q.question || !q.option_a || !q.option_b || !q.option_c || !q.option_d)
     if (invalid) { toast.error('Remplissez toutes les questions'); return }
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch('/api/quizzes', {
         method: 'POST', 
         headers: { 
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          ...authHeaders()
         }, 
         credentials: 'include', 
         body: JSON.stringify(newQuiz)

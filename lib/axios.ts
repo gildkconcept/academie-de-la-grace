@@ -1,4 +1,5 @@
 import axios from "axios";
+import { getLegacyToken, clearLegacyToken } from "./authToken";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://85.31.238.112:3001";
 
@@ -6,19 +7,20 @@ const axiosInstance = axios.create({
     baseURL: `${API_URL}/api`,
     headers: {
         "Content-Type": "application/json",
+        // La session voyage dans un cookie httpOnly : le serveur ne renvoie plus le jeton
+        "X-Auth-Mode": "cookie",
     },
     withCredentials: true,
     timeout: 30000,
 });
 
-// 🔐 Ajout token uniquement côté navigateur
+// Transition : un ancien jeton (version précédente du site) est envoyé une dernière
+// fois ; le serveur répond en posant le cookie, puis le jeton est effacé (voir useAuth).
 axiosInstance.interceptors.request.use(
     (config) => {
-        if (typeof window !== "undefined") {
-            const token = localStorage.getItem("token");
-            if (token) {
-                config.headers.Authorization = `Bearer ${token}`;
-            }
+        const legacy = getLegacyToken();
+        if (legacy) {
+            config.headers.Authorization = `Bearer ${legacy}`;
         }
 
         if (process.env.NODE_ENV === "development") {
@@ -45,10 +47,14 @@ axiosInstance.interceptors.response.use(
     },
     (error) => {
         if (typeof window !== "undefined") {
-            // 401 → logout
+            // 401 → session expirée : retour à la connexion
+            // (sauf pour la vérification de session elle-même et sur les pages publiques)
             if (error.response?.status === 401) {
-                localStorage.removeItem("token");
-                if (!window.location.pathname.includes("/login")) {
+                clearLegacyToken();
+                const path = window.location.pathname;
+                const isPublicPage = path === "/" || /^\/(login|register|verify|verify-certificate|forgot-credentials|reset-account)(\/|$)/.test(path);
+                const isSessionCheck = String(error.config?.url || "").includes("/auth/verify");
+                if (!isPublicPage && !isSessionCheck) {
                     window.location.href = "/login";
                 }
             }

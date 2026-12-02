@@ -7,7 +7,8 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { documentService, Document } from '@/services/documentService'
-import { ArrowLeftIcon, DocumentArrowDownIcon } from '@heroicons/react/24/outline'
+import { ArrowLeftIcon, DocumentArrowDownIcon, CloudArrowDownIcon, TrashIcon } from '@heroicons/react/24/outline'
+import { listOfflineDocs, saveDocOffline, openOfflineDoc, removeOfflineDoc, offlineSupported, OfflineDoc } from '@/lib/pwa'
 
 export default function StudentDocumentsPage() {
     const { user, loading } = useAuth()
@@ -15,10 +16,44 @@ export default function StudentDocumentsPage() {
     const [documents, setDocuments] = useState<Document[]>([])
     const [loadingData, setLoadingData] = useState(true)
     const [searchTerm, setSearchTerm] = useState('')
+    const [offlineDocs, setOfflineDocs] = useState<OfflineDoc[]>([])
+    const [saving, setSaving] = useState<string | null>(null)
+    const [isOffline, setIsOffline] = useState(false)
+
+    const refreshOffline = () => listOfflineDocs().then(setOfflineDocs).catch(() => setOfflineDocs([]))
 
     useEffect(() => {
-        if (!loading && !user) router.push('/login')
+        refreshOffline()
+        const update = () => setIsOffline(!navigator.onLine)
+        update()
+        window.addEventListener('online', update)
+        window.addEventListener('offline', update)
+        return () => {
+            window.removeEventListener('online', update)
+            window.removeEventListener('offline', update)
+        }
+    }, [])
+
+    // Mode hors ligne : garder le fichier sur le téléphone
+    const handleKeepOffline = async (doc: Document) => {
+        setSaving(doc.id)
+        try {
+            const result = await documentService.download(doc.id)
+            if (!result?.url) throw new Error('Lien du document indisponible')
+            await saveDocOffline(doc.id, doc.title, result.url)
+            await refreshOffline()
+            toast.success('Document disponible hors ligne sur ce téléphone')
+        } catch (error: any) {
+            toast.error(error?.response?.data?.error || error?.message || 'Impossible de garder ce document hors ligne')
+        } finally {
+            setSaving(null)
+        }
+    }
+
+    useEffect(() => {
+        if (!loading && !user && navigator.onLine) router.push('/login')
         if (user?.id) fetchDocuments()
+        else if (!loading && !navigator.onLine) setLoadingData(false)
     }, [user, loading])
 
     const fetchDocuments = async () => {
@@ -29,7 +64,8 @@ export default function StudentDocumentsPage() {
             setDocuments(data || [])
         } catch (error) {
             console.error('Erreur chargement documents:', error)
-            toast.error('Erreur lors du chargement')
+            if (typeof navigator !== 'undefined' && !navigator.onLine) toast.info('Pas de connexion : vos documents gardés hors ligne restent consultables')
+            else toast.error('Erreur lors du chargement')
         } finally {
             setLoadingData(false)
         }
@@ -53,7 +89,7 @@ export default function StudentDocumentsPage() {
         doc.description?.toLowerCase().includes(searchTerm.toLowerCase())
     )
 
-    if (loading || loadingData) {
+    if ((loading || loadingData) && !isOffline) {
         return (
             <div className="min-h-screen flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #0a1a5a 0%, #0f2d82 50%, #0a1e64 100%)' }}>
                 <div className="w-10 h-10 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -81,6 +117,35 @@ export default function StudentDocumentsPage() {
                         <p className="text-white/50 text-sm">Tous les documents mis à votre disposition</p>
                     </div>
                 </div>
+
+                {isOffline && (
+                    <div className="mb-4 bg-amber-500/15 border border-amber-400/30 rounded-xl p-3 text-amber-100 text-sm">
+                        📡 Vous êtes hors ligne. Les documents gardés sur ce téléphone restent consultables.
+                    </div>
+                )}
+
+                {offlineSupported() && offlineDocs.length > 0 && (
+                    <div className="mb-6 bg-white/[0.06] backdrop-blur-2xl border border-white/[0.1] rounded-xl p-4">
+                        <h2 className="text-white text-lg mb-2" style={{ fontFamily: "'Playfair Display', serif" }}>📥 Disponibles hors ligne</h2>
+                        <div className="space-y-2">
+                            {offlineDocs.map((d) => (
+                                <div key={d.id} className="flex items-center gap-2 bg-white/[0.04] rounded-lg p-2">
+                                    <button className="flex-1 text-left text-white/90 text-sm truncate" onClick={() => openOfflineDoc(d.id).catch((e) => toast.error(e.message))}>
+                                        📄 {d.title}
+                                        <span className="text-white/40 text-xs ml-2">{(d.size / 1048576).toFixed(1)} Mo</span>
+                                    </button>
+                                    <button
+                                        className="p-1.5 text-white/40 hover:text-red-300"
+                                        aria-label="Retirer du téléphone"
+                                        onClick={() => removeOfflineDoc(d.id).then(refreshOffline)}
+                                    >
+                                        <TrashIcon className="w-4 h-4" />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 <div className="mb-4">
                     <input
@@ -133,6 +198,17 @@ export default function StudentDocumentsPage() {
                                         <span className="text-xs text-white/40">
                                             📅 {new Date(doc.created_at).toLocaleDateString('fr-FR')}
                                         </span>
+                                        {offlineSupported() && doc.is_downloadable && (
+                                            <button
+                                                onClick={() => handleKeepOffline(doc)}
+                                                disabled={saving === doc.id || offlineDocs.some((d) => d.id === doc.id)}
+                                                title="Garder sur ce téléphone pour le lire sans connexion"
+                                                className="px-2.5 py-2 bg-white/10 text-white rounded-lg text-xs hover:bg-white/20 disabled:opacity-50 flex items-center gap-1"
+                                            >
+                                                <CloudArrowDownIcon className="w-4 h-4" />
+                                                {offlineDocs.some((d) => d.id === doc.id) ? 'Hors ligne ✓' : saving === doc.id ? '…' : 'Hors ligne'}
+                                            </button>
+                                        )}
                                         <button
                                             onClick={() => handleDownload(doc.id)}
                                             disabled={!doc.is_downloadable}
