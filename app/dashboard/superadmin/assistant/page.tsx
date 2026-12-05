@@ -64,7 +64,7 @@ export default function AssistantAdminPage() {
             <Glass className="p-4 text-amber-100 text-sm bg-amber-500/10">Aucune clé d&apos;IA (GEMINI_API_KEY ou ANTHROPIC_API_KEY) n&apos;est renseignée sur le serveur : l&apos;assistant reste fermé aux étudiants.</Glass>
           )}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Stat label="État" value={usage.config.enabled && usage.config.configured ? 'Ouvert' : 'Fermé'} color={usage.config.enabled && usage.config.configured ? 'text-green-300' : 'text-amber-300'} />
+            <Stat label="État" value={usage.config.enabled && usage.config.configured ? 'Ouvert' : 'Fermé'} color={usage.config.enabled && usage.config.configured ? 'text-green-300' : 'text-amber-300'} hint={!usage.config.enabled ? "Cochez « Ouvrir l'assistant aux étudiants » puis Enregistrer" : !usage.config.configured ? "Clé d'IA manquante sur le serveur" : 'Visible par les étudiants'} />
             <Stat label="Coût ce mois-ci" value={`${usage.month.costUsd} $`} hint={`budget ${usage.month.budgetUsd} $ (${usage.month.percent ?? 0} %)`} />
             <Stat label={`Questions (${usage.period.days} j)`} value={usage.period.questions} hint={`${usage.period.students} étudiant(s)`} />
             <Stat label="Modèle" value={<span className="text-base">{usage.config.model}</span>} hint={`réflexion : ${usage.config.effort}`} />

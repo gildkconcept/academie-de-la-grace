@@ -84,10 +84,18 @@ export default function AssistantPage() {
 
   if (loading || !user || !status) return <FullPageSpinner />
   if (!status.enabled) {
-    const why = status.reason === 'budget' ? "Le quota mensuel de l'assistant est atteint. Il sera de nouveau disponible le mois prochain." : "L'assistant pédagogique n'est pas encore ouvert. Revenez bientôt !"
+    // Un message par cause, pour que l'étudiant (et l'administration) sache quoi faire
+    const why =
+      status.reason === 'budget' ? "Le quota mensuel de l'assistant est atteint. Il sera de nouveau disponible le mois prochain."
+      : status.reason === 'error' ? "Impossible de joindre l'assistant pour le moment. Vérifiez votre connexion puis réessayez."
+      : status.reason === 'not_configured' ? "L'assistant est en cours de mise en place. Revenez bientôt !"
+      : "L'assistant pédagogique n'est pas encore ouvert aux étudiants. Revenez bientôt !"
     return (
       <PageShell title="🤖 Assistant pédagogique" backHref="/dashboard/student" maxWidth="max-w-3xl">
-        <Glass className="p-6 text-center text-white/80">{why}</Glass>
+        <Glass className="p-6 text-center text-white/80">
+          <p>{why}</p>
+          {status.reason === 'error' && <button className={`${btnGhost} mt-4`} onClick={() => window.location.reload()}>Réessayer</button>}
+        </Glass>
       </PageShell>
     )
   }
