@@ -63,6 +63,7 @@ const quickAccessItems = [
 
 // Version 3.0 : suivi des étudiants, pédagogie, rapports et outils techniques
 const v3Items = [
+  { id: 'tableau-de-bord', label: 'Tableau de bord', icon: ChartBarIcon, color: 'text-yellow-300', route: '/dashboard/superadmin/tableau-de-bord' },
   { id: 'dossiers', label: 'Dossiers étudiants', icon: FolderOpenIcon, color: 'text-sky-300', route: '/dashboard/superadmin/dossiers' },
   { id: 'cards', label: 'Cartes étudiantes', icon: IdentificationIcon, color: 'text-amber-300', route: '/dashboard/superadmin/cards' },
   { id: 'scan', label: 'Scanner (présence)', icon: CameraIcon, color: 'text-amber-300', route: '/dashboard/superadmin/scan' },
