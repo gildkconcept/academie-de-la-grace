@@ -86,6 +86,29 @@ export interface TaughtCourse {
   sessionId: string | null
   notes: string | null
   academicYear: string | null
+  registrationEnabled?: boolean
+  capacity?: number | null
+  registrations?: { registered: number; waitlist: number }
+}
+export interface CourseRegistrationInfo {
+  open: boolean
+  capacity: number | null
+  registered: number
+  waitlist: number
+  spotsLeft: number | null
+  myStatus: 'registered' | 'waitlist' | null
+  myPosition: number | null
+}
+export interface CourseRegistrant {
+  studentId: string
+  fullName: string
+  phone: string | null
+  level: number | null
+  serviceName: string | null
+  status: 'registered' | 'waitlist'
+  requestedAt: string
+  promotedAt: string | null
+  position?: number
 }
 export interface StudentCourse {
   id: string
@@ -96,6 +119,7 @@ export interface StudentCourse {
   teacher: string | null
   academicYear: string | null
   documentTitle: string | null
+  registration?: CourseRegistrationInfo | null
 }
 export const courseService = {
   async list(params: Record<string, any>): Promise<Paged<TaughtCourse>> {
@@ -120,6 +144,21 @@ export const courseService = {
   async mine(academicYear?: string): Promise<{ items: StudentCourse[]; upcoming: StudentCourse[]; academicYears: string[] }> {
     const { data } = await axiosInstance.get('/taught-courses/me', { params: { academicYear } })
     return data
+  },
+  // Inscription en un clic : « registered » s'il reste une place, sinon « waitlist »
+  async register(id: string): Promise<{ status: 'registered' | 'waitlist'; waitlistPosition: number | null }> {
+    const { data } = await axiosInstance.post(`/taught-courses/${id}/register`)
+    return data
+  },
+  async unregister(id: string) {
+    await axiosInstance.delete(`/taught-courses/${id}/register`)
+  },
+  async registrations(id: string): Promise<{ course: { id: string; title: string; date: string; startsAt: string | null; capacity: number | null; registrationEnabled: boolean }; registered: CourseRegistrant[]; waitlist: CourseRegistrant[] }> {
+    const { data } = await axiosInstance.get(`/taught-courses/${id}/registrations`)
+    return data
+  },
+  async removeRegistration(id: string, studentId: string) {
+    await axiosInstance.delete(`/taught-courses/${id}/registrations/${studentId}`)
   },
 }
 
