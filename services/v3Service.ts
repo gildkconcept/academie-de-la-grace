@@ -33,7 +33,13 @@ export interface StudentAlert {
   updatedAt: string
   handledAt: string | null
   resolvedAt: string | null
-  student: { id: string; fullName: string; level: number | null; serviceName: string | null; photoUrl: string | null; matricule: string | null }
+  student: {
+    id: string; fullName: string; level: number | null; serviceName: string | null; photoUrl: string | null; matricule: string | null
+    phone?: string | null
+    whatsappNumber?: string | null // format international sans « + », ex. 2250707070707
+    phoneIssue?: 'missing' | 'old_format' | 'invalid' | null
+  }
+  lastRelance?: { at: string; channel: 'whatsapp' | 'sms' } | null
   notes?: { id: string; author_name: string | null; note: string; created_at: string }[]
 }
 export const alertService = {
@@ -55,6 +61,11 @@ export const alertService = {
   },
   async run(): Promise<{ analyzed: number; created: number; refreshed: number; escalated: number; skipped?: string }> {
     const { data } = await axiosInstance.post('/alerts/run')
+    return data
+  },
+  // Note qu'une relance WhatsApp / SMS vient d'être envoyée depuis le téléphone de l'admin
+  async relance(id: string, channel: 'whatsapp' | 'sms', numbers: { to?: string; from?: string } = {}): Promise<StudentAlert> {
+    const { data } = await axiosInstance.post(`/alerts/${id}/relance`, { channel, ...numbers })
     return data
   },
 }

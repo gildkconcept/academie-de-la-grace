@@ -11,6 +11,7 @@ import {
 } from '@/components/v3/ui'
 import { SearchInput, ServiceSelect, LevelSelect } from '@/components/v3/Filters'
 import { SettingsForm, ALERT_FIELDS } from '@/components/v3/SettingsForm'
+import { RelancePanel, RelanceQueue, RelanceBadge, useRelanceTemplates, RelanceTemplates } from '@/components/alerts/Relance'
 
 const STATUS: Record<string, { label: string; tone: string }> = {
   open: { label: 'Ouverte', tone: 'red' },
@@ -33,6 +34,8 @@ export default function AlertsPage() {
   const [selected, setSelected] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
+  const [showQueue, setShowQueue] = useState(false)
+  const templates = useRelanceTemplates()
 
   const load = useCallback(async () => {
     setBusy(true)
@@ -74,14 +77,15 @@ export default function AlertsPage() {
       backHref="/dashboard/superadmin"
       actions={
         <>
-          <button className={btnGhost} onClick={() => setShowSettings(!showSettings)}>⚙️ Seuils</button>
+          <button className={btnGhost} onClick={() => setShowSettings(!showSettings)}>⚙️ Seuils et messages</button>
+          <button className={btnGhost} onClick={() => setShowQueue(true)} disabled={!data?.items.length}>📲 Relancer la liste</button>
           <button className={btnPrimary} style={{ background: GOLD }} onClick={run} disabled={running}>{running ? 'Analyse…' : 'Analyser maintenant'}</button>
         </>
       }
     >
       {showSettings && (
         <Glass className="p-4 mb-4">
-          <SectionTitle>Seuils de détection</SectionTitle>
+          <SectionTitle>Seuils de détection et messages de relance</SectionTitle>
           <SettingsForm section="alerts" fields={ALERT_FIELDS} />
         </Glass>
       )}
@@ -125,6 +129,7 @@ export default function AlertsPage() {
                       <Pill tone={STATUS[a.status]?.tone}>{STATUS[a.status]?.label}</Pill>
                       <span className="text-white">{a.student.fullName}</span>
                       <span className="text-white/40 text-xs">{a.student.serviceName || ''} · niveau {a.student.level ?? '—'}</span>
+                      <RelanceBadge alert={a} />
                     </div>
                     <p className="text-white/80 text-sm mt-1">{a.kindLabel} : {a.reason}</p>
                     <p className="text-white/40 text-xs mt-0.5">Détectée le {formatDate(a.createdAt)}{a.lastAbsenceDate ? ` · dernière absence ${formatDate(a.lastAbsenceDate)}` : ''}</p>
@@ -136,16 +141,17 @@ export default function AlertsPage() {
           {data && <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />}
         </div>
         <div className="lg:sticky lg:top-24">
-          {selected ? <AlertDetail id={selected} onChanged={load} /> : (
+          {selected ? <AlertDetail id={selected} onChanged={load} templates={templates} /> : (
             <Glass className="p-6 hidden lg:block"><Empty>Choisissez une alerte pour la suivre</Empty></Glass>
           )}
         </div>
       </div>
+      {showQueue && data && <RelanceQueue items={data.items} templates={templates} onClose={() => { setShowQueue(false); load() }} onSent={() => {}} />}
     </PageShell>
   )
 }
 
-function AlertDetail({ id, onChanged }: { id: string; onChanged: () => void }) {
+function AlertDetail({ id, onChanged, templates }: { id: string; onChanged: () => void; templates: RelanceTemplates }) {
   const [alert, setAlert] = useState<StudentAlert | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -192,6 +198,7 @@ function AlertDetail({ id, onChanged }: { id: string; onChanged: () => void }) {
         <div className="bg-white/[0.04] rounded-lg p-2">Présence : <b className="text-white">{alert.attendanceRate !== null ? `${alert.attendanceRate} %` : '—'}</b></div>
         <div className="bg-white/[0.04] rounded-lg p-2">Moyenne : <b className="text-white">{alert.gradeAverage !== null ? `${alert.gradeAverage} %` : '—'}</b></div>
       </div>
+      <RelancePanel alert={alert} templates={templates} onSent={(a) => { setAlert(a); onChanged() }} />
       <div className="flex flex-wrap gap-2">
         {alert.status !== 'in_progress' && <button disabled={busy} className={btnGhost} onClick={() => setStatus('in_progress')}>Prendre en charge</button>}
         {alert.status !== 'resolved' && <button disabled={busy} className={btnGhost} onClick={() => setStatus('resolved')}>✅ Marquer résolue</button>}

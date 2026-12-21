@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { settingsService, SettingsSection } from '@/services/v3Service'
 import { Spinner, apiError, btnPrimary, inputClass, selectClass, GOLD } from './ui'
 
-export type FieldDef = { key: string; label: string; help?: string; type?: 'number' | 'boolean' | 'text' | 'list' | 'select'; options?: { value: string; label: string }[] }
+export type FieldDef = { key: string; label: string; help?: string; type?: 'number' | 'boolean' | 'text' | 'textarea' | 'list' | 'select'; options?: { value: string; label: string }[] }
 
 export function SettingsForm({ section, fields, onSaved }: { section: SettingsSection; fields: FieldDef[]; onSaved?: (v: Record<string, any>) => void }) {
   const [values, setValues] = useState<Record<string, any> | null>(null)
@@ -47,7 +47,7 @@ export function SettingsForm({ section, fields, onSaved }: { section: SettingsSe
         {fields.map((f) => {
           const type = f.type || (typeof values[f.key] === 'boolean' ? 'boolean' : typeof values[f.key] === 'number' ? 'number' : 'text')
           return (
-            <label key={f.key} className={`block ${type === 'boolean' ? 'sm:col-span-2' : ''}`}>
+            <label key={f.key} className={`block ${type === 'boolean' || type === 'textarea' ? 'sm:col-span-2' : ''}`}>
               {type === 'boolean' ? (
                 <span className="flex items-start gap-2 text-sm text-white/85">
                   <input type="checkbox" className="mt-1" checked={!!values[f.key]} onChange={(e) => set(f.key, e.target.checked)} />
@@ -63,6 +63,8 @@ export function SettingsForm({ section, fields, onSaved }: { section: SettingsSe
                     <select className={`${selectClass} w-full`} value={values[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)}>
                       {(f.options || []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
+                  ) : type === 'textarea' ? (
+                    <textarea className={`${inputClass} min-h-[96px]`} rows={4} value={values[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} />
                   ) : (
                     <input
                       className={inputClass}
@@ -92,4 +94,7 @@ export const ALERT_FIELDS: FieldDef[] = [
   { key: 'lowGradeAverage', label: 'Moyenne en dessous de laquelle alerter (%)', type: 'number' },
   { key: 'minResultsForGrade', label: 'Évaluations minimum avant de juger la moyenne', type: 'number' },
   { key: 'notifyStudent', label: "Prévenir aussi l'étudiant (message bienveillant) en cas d'absences" },
+  { key: 'relanceNumeros', label: "Numéros d'envoi de l'administration (un par ligne)", type: 'textarea', help: 'Ex. « Accueil 07 07 07 07 07 » puis « Direction 05 05 05 05 05 ». Choisis au moment de la relance et notés dans le suivi.' },
+  { key: 'relanceAbsences', label: 'Message de relance WhatsApp / SMS : absences', type: 'textarea', help: 'Mots remplacés automatiquement : {nom} {prenom} {absences} {derniere_absence} {presence}' },
+  { key: 'relanceResultats', label: 'Message de relance WhatsApp / SMS : résultats faibles', type: 'textarea', help: 'Mots remplacés automatiquement : {nom} {prenom} {moyenne}' },
 ]
