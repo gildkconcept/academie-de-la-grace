@@ -7,9 +7,11 @@ import { useAuth } from '@/hooks/useAuth'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { ArrowLeftIcon, ArrowPathIcon, CameraIcon, StopIcon } from '@heroicons/react/24/outline'
+import { ArrowLeftIcon, ArrowPathIcon, CameraIcon, CloudArrowUpIcon, SignalSlashIcon, StopIcon } from '@heroicons/react/24/outline'
 import { CardScanner } from '@/components/CardScanner'
 import { extractCardToken } from '@/lib/cardToken'
+import { clearSyncedResults, enqueueScan } from '@/lib/offlineScanQueue'
+import { useOfflineScans } from '@/hooks/useOfflineScans'
 import {
     cardScanService,
     AttendanceItem,
@@ -21,6 +23,27 @@ import {
 const SAME_CARD_DELAY_MS = 3500 // ignore le même QR lu plusieurs fois de suite
 const COOLDOWN_MS = 1400 // laisse le temps de lire le résultat avant le scan suivant
 const STORAGE_KEY = 'cardScanSessionId'
+// Séances du jour gardées sur le téléphone : on peut choisir la séance et scanner sans réseau
+const SESSIONS_CACHE_KEY = 'cardScanSessionsCache'
+const todayString = () => new Date().toISOString().split('T')[0] // même convention que le serveur
+
+function readCachedSessions(): ScanSession[] {
+    try {
+        const raw = localStorage.getItem(SESSIONS_CACHE_KEY)
+        const cached = raw ? JSON.parse(raw) : null
+        return cached?.date === todayString() && Array.isArray(cached.sessions) ? cached.sessions : []
+    } catch {
+        return []
+    }
+}
+
+function writeCachedSessions(sessions: ScanSession[]) {
+    try {
+        localStorage.setItem(SESSIONS_CACHE_KEY, JSON.stringify({ date: todayString(), sessions }))
+    } catch {
+        /* stockage indisponible */
+    }
+}
 
 const METHOD_LABEL: Record<string, string> = {
     code: 'code',
@@ -48,6 +71,8 @@ const TONE: Record<string, { box: string; icon: string; title: string }> = {
     technical: { box: 'bg-red-500/15 border-red-400/40', icon: '🔧', title: 'Erreur' },
     rate_limited: { box: 'bg-red-500/15 border-red-400/40', icon: '⏳', title: 'Trop de scans' },
     network_error: { box: 'bg-red-500/15 border-red-400/40', icon: '📡', title: 'Connexion perdue' },
+    unauthorized: { box: 'bg-red-500/15 border-red-400/40', icon: '🔒', title: 'Session expirée' },
+    queued: { box: 'bg-sky-500/15 border-sky-400/40', icon: '📥', title: 'Gardé sur le téléphone' },
 }
 
 const formatTime = (iso?: string | null) => {
@@ -84,6 +109,8 @@ export default function CardScanPage() {
     const [manualText, setManualText] = useState('')
     const [missing, setMissing] = useState<number | null>(null)
     const [generating, setGenerating] = useState(false)
+    const [offlineSessions, setOfflineSessions] = useState(false)
+    const offline = useOfflineScans()
 
     const busyRef = useRef(false)
     const lastReadRef = useRef<{ raw: string; at: number }>({ raw: '', at: 0 })
@@ -99,7 +126,18 @@ export default function CardScanPage() {
     const loadSessions = useCallback(async () => {
         setLoadingSessions(true)
         try {
-            const list = await cardScanService.listSessions()
+            let list: ScanSession[]
+            try {
+                list = await cardScanService.listSessions()
+                writeCachedSessions(list)
+                setOfflineSessions(false)
+            } catch (error) {
+                // Pas de réseau : on reprend les séances du jour déjà chargées sur ce téléphone
+                const cached = readCachedSessions()
+                if (!cached.length) throw error
+                list = cached
+                setOfflineSessions(true)
+            }
             setSessions(list)
             setSessionId((current) => {
                 if (current && list.some((s) => s.id === current)) return current
@@ -176,6 +214,25 @@ export default function CardScanPage() {
         return () => window.clearInterval(timer)
     }, [sessionId, loadAttendance])
 
+    // Des présences hors ligne viennent d'être envoyées : la liste des présents change
+    const syncedCount = offline.results.length
+    useEffect(() => {
+        if (syncedCount > 0 && sessionIdRef.current) loadAttendance(sessionIdRef.current)
+    }, [syncedCount, loadAttendance])
+
+    const handleSyncNow = async () => {
+        const res = await offline.syncNow()
+        if (res.remaining > 0) {
+            toast.error(
+                res.stoppedBy === 'unauthorized'
+                    ? 'Session expirée : reconnectez-vous, les présences restent gardées sur le téléphone.'
+                    : `Toujours pas de connexion : ${res.remaining} présence${res.remaining > 1 ? 's' : ''} gardée${res.remaining > 1 ? 's' : ''} sur le téléphone.`
+            )
+        } else if (res.sent > 0) {
+            toast.success('Toutes les présences hors ligne ont été envoyées')
+        }
+    }
+
     // ---------- Traitement d'un scan ----------
     const submitToken = useCallback(
         async (token: string) => {
@@ -186,7 +243,27 @@ export default function CardScanPage() {
             }
             busyRef.current = true
             setProcessing(true)
-            const res = await cardScanService.scan(id, token)
+            const scannedAt = new Date().toISOString()
+
+            // Sans réseau : la présence est gardée sur le téléphone et envoyée plus tard
+            const keepOffline = (): ScanResult => {
+                const { added, pending } = enqueueScan({ sessionId: id, token, scannedAt })
+                return {
+                    ok: false,
+                    outcome: 'queued',
+                    message: added
+                        ? `Pas de réseau : présence gardée sur le téléphone (${pending} en attente). Elle sera envoyée automatiquement dès le retour de la connexion.`
+                        : "Cette carte attend déjà d'être envoyée pour cette séance.",
+                }
+            }
+
+            let res: ScanResult
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                res = keepOffline()
+            } else {
+                res = await cardScanService.scan(id, token)
+                if (res.outcome === 'network_error') res = keepOffline()
+            }
             setResult(res)
 
             // Si l'enregistrement a échoué pour une raison technique, on autorise un nouvel essai immédiat
@@ -199,7 +276,9 @@ export default function CardScanPage() {
                 [
                     {
                         key: recentKey.current,
-                        name: res.student?.fullName || (res.card?.cardNumber ? `Carte ${res.card.cardNumber}` : 'Carte inconnue'),
+                        name:
+                            res.student?.fullName ||
+                            (res.card?.cardNumber ? `Carte ${res.card.cardNumber}` : res.outcome === 'queued' ? 'Carte en attente d\'envoi' : 'Carte inconnue'),
                         outcome: res.outcome,
                         time: formatTime(new Date().toISOString()),
                     },
@@ -208,7 +287,7 @@ export default function CardScanPage() {
             )
 
             try {
-                if (res.ok) navigator.vibrate?.(80)
+                if (res.ok || res.outcome === 'queued') navigator.vibrate?.(80)
                 else navigator.vibrate?.([120, 60, 120])
             } catch {
                 /* vibration non disponible */
@@ -297,6 +376,44 @@ export default function CardScanPage() {
                         <p className="text-white/50 text-xs sm:text-sm">Scannez la carte étudiant avec la caméra du téléphone</p>
                     </div>
                 </div>
+
+                {/* Hors ligne : état du réseau et présences gardées sur le téléphone */}
+                {(!offline.online || offline.pending.length > 0 || offlineSessions) && (
+                    <div className={`rounded-xl border p-3 sm:p-4 mb-3 ${offline.online ? 'bg-sky-500/10 border-sky-400/30' : 'bg-amber-500/10 border-amber-400/30'}`} role="status" aria-live="polite">
+                        <div className="flex items-start gap-3">
+                            {offline.online ? (
+                                <CloudArrowUpIcon className="w-6 h-6 text-sky-200 flex-shrink-0" />
+                            ) : (
+                                <SignalSlashIcon className="w-6 h-6 text-amber-200 flex-shrink-0" />
+                            )}
+                            <div className="min-w-0 flex-1 text-sm">
+                                <p className="text-white font-semibold">
+                                    {offline.online ? 'Connexion disponible' : 'Pas de réseau : vous pouvez continuer à scanner'}
+                                </p>
+                                <p className="text-white/75">
+                                    {offline.pending.length > 0
+                                        ? `${offline.pending.length} présence${offline.pending.length > 1 ? 's' : ''} gardée${offline.pending.length > 1 ? 's' : ''} sur ce téléphone, envoyée${offline.pending.length > 1 ? 's' : ''} automatiquement dès le retour de la connexion. Ne vous déconnectez pas avant l'envoi.`
+                                        : 'Les cartes scannées seront gardées sur ce téléphone puis envoyées automatiquement.'}
+                                </p>
+                                {offlineSessions && (
+                                    <p className="text-white/50 text-xs mt-1">Liste des séances chargée plus tôt sur ce téléphone.</p>
+                                )}
+                            </div>
+                        </div>
+                        {offline.pending.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={handleSyncNow}
+                                disabled={offline.syncing}
+                                className="mt-3 w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold text-[#0b1a5c] disabled:opacity-60"
+                                style={{ background: '#e0b84a' }}
+                            >
+                                <ArrowPathIcon className={`w-4 h-4 ${offline.syncing ? 'animate-spin' : ''}`} />
+                                {offline.syncing ? 'Envoi en cours…' : 'Envoyer maintenant'}
+                            </button>
+                        )}
+                    </div>
+                )}
 
                 {/* Séance */}
                 <div className="bg-white/[0.06] backdrop-blur-2xl border border-white/[0.1] rounded-xl p-3 sm:p-4 mb-3">
@@ -435,6 +552,36 @@ export default function CardScanPage() {
                         </button>
                     </div>
                 </div>
+
+                {/* Résultat de l'envoi des présences faites hors ligne */}
+                {offline.results.length > 0 && (
+                    <div className="bg-white/[0.06] backdrop-blur-2xl border border-white/[0.1] rounded-xl p-3 sm:p-4 mb-3">
+                        <div className="flex items-center justify-between mb-2">
+                            <h2 className="text-white/80 text-sm">Présences hors ligne envoyées</h2>
+                            <button type="button" onClick={clearSyncedResults} className="text-white/50 hover:text-white text-xs underline">
+                                Effacer
+                            </button>
+                        </div>
+                        {offline.results.some((r) => !r.ok) && (
+                            <p className="text-amber-200 text-xs mb-2">
+                                Certaines présences ont été refusées par le serveur (carte invalide, mauvais niveau…). Vérifiez-les ci-dessous.
+                            </p>
+                        )}
+                        <ul className="space-y-1.5">
+                            {offline.results.map((r) => (
+                                <li key={r.id} className="text-sm">
+                                    <div className="flex items-center justify-between">
+                                        <span className={`truncate ${r.ok ? 'text-white/80' : 'text-amber-200'}`}>
+                                            {(TONE[r.outcome] || TONE.technical).icon} {r.name}
+                                        </span>
+                                        <span className="text-white/40 text-xs ml-2 flex-shrink-0">scanné à {formatTime(r.scannedAt)}</span>
+                                    </div>
+                                    {!r.ok && <p className="text-white/50 text-xs">{r.message}</p>}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
 
                 {/* Derniers scans de cet appareil */}
                 {recent.length > 0 && (
