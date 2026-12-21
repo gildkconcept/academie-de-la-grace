@@ -4,6 +4,7 @@ import { useNotifications } from '@/hooks/useNotifications'
 import { useRouter } from 'next/navigation'
 import { XMarkIcon, CheckIcon, TrashIcon } from '@heroicons/react/24/outline'
 import { Notification } from '@/types'
+import { useState } from 'react'
 
 interface NotificationCenterProps {
   onClose: () => void
@@ -12,10 +13,16 @@ interface NotificationCenterProps {
 export const NotificationCenter = ({ onClose }: NotificationCenterProps) => {
   const { notifications, unreadCount, loading, markAsRead, markAllAsRead, deleteNotification } = useNotifications()
   const router = useRouter()
+  // Annonces de l'administration : un clic déplie le message complet
+  const [expandedId, setExpandedId] = useState<string | null>(null)
 
   const handleClick = (notification: Notification) => {
     if (!notification.is_read) {
       markAsRead(notification.id)
+    }
+    if (notification.type === 'announcement') {
+      setExpandedId(expandedId === notification.id ? null : notification.id)
+      return
     }
     if (notification.link) {
       router.push(notification.link)
@@ -102,7 +109,7 @@ export const NotificationCenter = ({ onClose }: NotificationCenterProps) => {
                     <span className="text-xl mt-1">{getIcon(notification.type)}</span>
                     <div className="flex-1 min-w-0">
                       <div className="flex justify-between items-start gap-2">
-                        <p className={`text-sm ${!notification.is_read ? 'font-semibold text-white' : 'font-medium text-white/70'} truncate`}>
+                        <p className={`text-sm ${!notification.is_read ? 'font-semibold text-white' : 'font-medium text-white/70'} ${expandedId === notification.id ? '' : 'truncate'}`}>
                           {notification.title}
                         </p>
                         <button
@@ -116,7 +123,7 @@ export const NotificationCenter = ({ onClose }: NotificationCenterProps) => {
                           <TrashIcon className="w-4 h-4" />
                         </button>
                       </div>
-                      <p className="text-xs text-white/50 mt-1 line-clamp-2">{notification.message}</p>
+                      <p className={`text-xs text-white/50 mt-1 ${expandedId === notification.id ? 'whitespace-pre-line text-white/80' : 'line-clamp-2'}`}>{notification.message}</p>
                       <p className="text-xs text-white/30 mt-1">
                         {new Date(notification.created_at).toLocaleDateString('fr-FR', {
                           day: 'numeric',
